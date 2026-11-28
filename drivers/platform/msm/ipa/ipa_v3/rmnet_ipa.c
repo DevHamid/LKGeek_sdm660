@@ -2495,6 +2495,18 @@ static int ipa3_wwan_probe(struct platform_device *pdev)
 	if (ipa3_rmnet_res.ipa_napi_enable)
 		netif_napi_add(dev, &(rmnet_ipa3_ctx->wwan_priv->napi),
 		       ipa3_rmnet_poll, NAPI_WEIGHT);
+	/*
+	 * Parent the WWAN netdev to this platform device so it gets a sysfs
+	 * device->driver link. Without this the netdev is a bare virtual device
+	 * (/sys/class/net/rmnet_ipa0 has no "device"/"driver" link), so
+	 * ModemManager's pre-probing driver filter (mm-plugin.c
+	 * apply_pre_probing_filters) calls mm_device_get_drivers(), gets NULL,
+	 * and drops the port with "filtered as couldn't retrieve drivers" --
+	 * before the qcom-soc plugin's tag-based allowlist ever runs. The
+	 * qcom-soc plugin needs a driver-bound net port to pair with the QRTR
+	 * control port, else "Failed to find a net port in the QMI modem".
+	 */
+	SET_NETDEV_DEV(dev, &pdev->dev);
 	ret = register_netdev(dev);
 	if (ret) {
 		IPAWANERR("unable to register ipa_netdev %d rc=%d\n",
