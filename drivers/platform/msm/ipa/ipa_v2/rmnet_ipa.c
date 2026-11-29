@@ -2350,7 +2350,7 @@ static const struct dev_pm_ops rmnet_ipa_pm_ops = {
 
 static struct platform_driver rmnet_ipa_driver = {
 	.driver = {
-		.name = "rmnet_ipa",
+		.name = "ipa",
 		.pm = &rmnet_ipa_pm_ops,
 		.of_match_table = rmnet_ipa_dt_match,
 	},
