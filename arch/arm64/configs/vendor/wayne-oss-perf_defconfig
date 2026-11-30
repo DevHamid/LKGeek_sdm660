@@ -188,7 +188,8 @@ CONFIG_BLK_INLINE_ENCRYPTION_FALLBACK=y
 CONFIG_PARTITION_ADVANCED=y
 # Control scheduler for A/B testing of the elevator-switch path itself
 # (bfq -> deadline must survive if the switch machinery is healthy).
-CONFIG_MQ_IOSCHED_DEADLINE=y
+# CONFIG_MQ_IOSCHED_DEADLINE is not set
+CONFIG_BFQ_DEFAULT=y
 CONFIG_IOSCHED_BFQ=y
 # CONFIG_COREDUMP is not set
 CONFIG_DEFAULT_MMAP_MIN_ADDR=32768
@@ -1003,9 +1004,9 @@ CONFIG_SCHED_BORE=y
 # scoped_guard lock leak and the flush_rq completion crash.  BFQ/deadline/none
 # remain runtime-selectable:
 #   echo bfq > /sys/block/mmcblk0/queue/scheduler
-CONFIG_MQ_IOSCHED_ADIOS=y
+# CONFIG_MQ_IOSCHED_ADIOS is not set
 CONFIG_ADIOS_DEFAULT=y
-CONFIG_MQ_IOSCHED_DEFAULT_ADIOS=y
+# CONFIG_MQ_IOSCHED_DEFAULT_ADIOS is not set
 
 # Modem cold-boot control (modem_boot.ko); rmtfs must answer first.
 CONFIG_QCOM_MODEM_BOOT=m
