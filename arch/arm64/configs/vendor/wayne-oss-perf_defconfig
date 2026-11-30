@@ -186,10 +186,9 @@ CONFIG_BLK_DEV_ZONED=y
 CONFIG_BLK_INLINE_ENCRYPTION=y
 CONFIG_BLK_INLINE_ENCRYPTION_FALLBACK=y
 CONFIG_PARTITION_ADVANCED=y
-# Control scheduler for A/B testing of the elevator-switch path itself
-# (bfq -> deadline must survive if the switch machinery is healthy).
-CONFIG_MQ_IOSCHED_DEADLINE=y
+# CONFIG_MQ_IOSCHED_DEADLINE is not set
 CONFIG_IOSCHED_BFQ=y
+CONFIG_BFQ_DEFAULT=y
 # CONFIG_COREDUMP is not set
 CONFIG_DEFAULT_MMAP_MIN_ADDR=32768
 CONFIG_CMA=y
@@ -218,6 +217,7 @@ CONFIG_INET_UDP_DIAG=y
 CONFIG_INET_DIAG_DESTROY=y
 CONFIG_TCP_CONG_ADVANCED=y
 # CONFIG_TCP_CONG_BIC is not set
+# CONFIG_TCP_CONG_CUBIC is not set
 # CONFIG_TCP_CONG_HTCP is not set
 CONFIG_IPV6_ROUTER_PREF=y
 CONFIG_IPV6_ROUTE_INFO=y
@@ -777,11 +777,6 @@ CONFIG_ANDROID_BINDER_IPC=y
 CONFIG_ANDROID_BINDERFS=y
 CONFIG_ANDROID_SIMPLE_LMK=y
 CONFIG_ANDROID_SIMPLE_LMK_MINFREE=140
-
-# MEMCG enablement, device-validated 2026-11-16 (memcg-nokmem-lmk bisect):
-# page accounting on; MEMCG_KMEM stays off (init/Kconfig default n - KMEM=y
-# hangs early boot on this tree); SIMPLE_LMK coexists with MEMCG now.
-CONFIG_MEMCG=y
 CONFIG_QCOM_QFPROM=y
 CONFIG_NVMEM_SPMI_SDAM=y
 CONFIG_CORESIGHT_PLACEHOLDER=y
@@ -889,11 +884,10 @@ CONFIG_TCP_CONG_CUBIC=y
 # CONFIG_TCP_CONG_CDG is not set
 CONFIG_TCP_CONG_BBR=y
 CONFIG_TCP_CONG_PIXIE=y
-CONFIG_DEFAULT_BBR=y
-# CONFIG_DEFAULT_CUBIC is not set
-# CONFIG_DEFAULT_PIXIE is not set
+CONFIG_DEFAULT_BBR=m
+CONFIG_DEFAULT_PIXIE=y
 # CONFIG_DEFAULT_RENO is not set
-CONFIG_DEFAULT_TCP_CONG="bbr"
+CONFIG_DEFAULT_TCP_CONG="pixie"
 # CONFIG_TCP_CONG_HSTCP is not set
 # CONFIG_TCP_CONG_HYBLA is not set
 CONFIG_TCP_CONG_HTCP=n
@@ -998,14 +992,14 @@ CONFIG_SCHED_BORE=y
 # code stays in the tree, just uncompiled, in case this moves to a SoC with
 # uniform core capacities.
 # CONFIG_SCHED_POC_SELECTOR is not set
-# ADIOS: built in and the DEFAULT scheduler for single-queue blk-mq devices
-# (elevator_init_mq).  Validated stable on wayne 2026-11-15 after fixing the
-# scoped_guard lock leak and the flush_rq completion crash.  BFQ/deadline/none
-# remain runtime-selectable:
-#   echo bfq > /sys/block/mmcblk0/queue/scheduler
-CONFIG_MQ_IOSCHED_ADIOS=y
-CONFIG_ADIOS_DEFAULT=y
-CONFIG_MQ_IOSCHED_DEFAULT_ADIOS=y
+# ADIOS is disabled: selecting it at runtime freezes the device and
+# puts it in a reboot loop (reproduced by
+#   echo adios > /sys/block/mmcblk0/queue/scheduler
+# which froze, rebooted, then froze at home screen on every boot).
+# Leaving it built only leaves the trap armed, so drop the code entirely.
+# CONFIG_MQ_IOSCHED_ADIOS is not set
+# CONFIG_ADIOS_DEFAULT is not set
+# CONFIG_MQ_IOSCHED_DEFAULT_ADIOS is not set
 
 # Modem cold-boot control (modem_boot.ko); rmtfs must answer first.
 CONFIG_QCOM_MODEM_BOOT=m
