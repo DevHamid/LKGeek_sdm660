@@ -43,6 +43,15 @@ static void qmi_recv_new_server(struct qmi_handle *qmi,
 	if (!node && !port)
 		return;
 
+	/* NEW_SERVER may repeat a lookup result before it is withdrawn. */
+	list_for_each_entry(svc, &qmi->lookup_results, list_node) {
+		if (svc->service == service &&
+		    svc->version == (instance & 0xff) &&
+		    svc->instance == (instance >> 8) &&
+		    svc->node == node && svc->port == port)
+			return;
+	}
+
 	svc = kzalloc(sizeof(*svc), GFP_KERNEL);
 	if (!svc)
 		return;
