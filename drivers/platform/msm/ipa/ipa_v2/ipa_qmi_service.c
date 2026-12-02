@@ -116,6 +116,9 @@ static void handle_install_filter_rule_req(struct qmi_handle *qmi_handle,
 	int rc = 0, i;
 
 	rule_req = (struct ipa_install_fltr_rule_req_msg_v01 *)decoded_msg;
+	pr_info("ipa-wan-dp: modem filter request valid=%u count=%u\n",
+		rule_req->filter_spec_list_valid,
+		rule_req->filter_spec_list_len);
 	memset(rule_hdl, 0, sizeof(rule_hdl));
 	memset(&resp, 0, sizeof(struct ipa_install_fltr_rule_resp_msg_v01));
 	IPAWANDBG("Received install filter Request\n");
