@@ -1178,7 +1178,8 @@ static void apps_ipa_tx_complete_notify(void *priv,
 	}
 
 	if (evt != IPA_WRITE_DONE) {
-		IPAWANERR("unsupported evt on Tx callback, Drop the packet\n");
+		IPAWANERR("unsupported evt=%u on Tx callback, caller=%pS\n",
+			  evt, __builtin_return_address(0));
 		dev_kfree_skb_any(skb);
 		dev->stats.tx_dropped++;
 		return;
@@ -1606,6 +1607,9 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 			if (rc)
 				IPAWANERR("failed to config egress endpoint\n");
 
+			pr_info("ipa-wan-dp: egress rc=%d rules=%d modem_flt=%d\n",
+				rc, num_q6_rule, ipa_qmi_ctx ?
+				ipa_qmi_ctx->modem_cfg_emb_pipe_flt : -1);
 			if (num_q6_rule != 0) {
 				/* already got Q6 UL filter rules*/
 				if (ipa_qmi_ctx &&

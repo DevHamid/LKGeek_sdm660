@@ -2941,6 +2941,12 @@ void ipa_lan_rx_cb(void *priv, enum ipa_dp_evt_type evt, unsigned long data)
 			metadata, *(u32 *)rx_skb->cb);
 	IPADBG_LOW("ucp: %d\n", *(u8 *)(rx_skb->cb + 4));
 
+	if (ep->client == IPA_CLIENT_APPS_LAN_WAN_PROD)
+		pr_info_ratelimited("ipa-wan-dp: src=%u dst=%u exception=%#x mask=%#x len=%u meta=%#x rt_local=%u rt_idx=%u rt_match=%u\n",
+			src_pipe, status->endp_dest_idx, status->exception,
+			status->status_mask, status->pkt_len, metadata,
+			status->route_local, status->route_tbl_idx,
+			status->route_match);
 	ep->client_notify(ep->priv, IPA_RECEIVE, (unsigned long)(rx_skb));
 }
 
