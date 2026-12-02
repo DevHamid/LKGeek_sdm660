@@ -930,6 +930,20 @@ static LIST_HEAD(qrtr_svc_list);
 static LIST_HEAD(qrtr_lookup_list);
 static DEFINE_MUTEX(qrtr_svc_lock);
 
+/*
+ * Push the service table to a node that just HELLOed. Off by default: the
+ * sdm660 modem ERR_FATALs when it receives this unsolicited NEW_SERVER burst
+ * on power-up. Lookups are still answered (icnss/WLFW/servloc unaffected).
+ * Flip at boot with qrtr.qrtr_push_on_hello=1 or at runtime via
+ * /sys/module/qrtr/parameters/qrtr_push_on_hello to test the push on-device
+ * without a reflash.
+ */
+static bool qrtr_push_on_hello;
+module_param(qrtr_push_on_hello, bool, 0644);
+MODULE_PARM_DESC(qrtr_push_on_hello,
+		 "push service table to a node on HELLO (default N=false, modem-safe)");
+
+
 static void qrtr_svc_record(u32 service, u32 instance, u32 node, u32 port)
 {
 	struct qrtr_svc_entry *e;
@@ -1327,7 +1341,8 @@ static void qrtr_node_rx_work(struct kthread_work *work)
 				break;
 			case QRTR_TYPE_HELLO:
 				qrtr_svc_purge_node(cb->src_node);
-				qrtr_svc_push_node(cb->src_node);
+				if (qrtr_push_on_hello)
+					qrtr_svc_push_node(cb->src_node);
 				break;
 			case QRTR_TYPE_DEL_PROC:
 				qrtr_svc_remove(le32_to_cpu(pkt.proc.node), 0);
