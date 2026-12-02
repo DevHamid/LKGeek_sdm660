@@ -430,6 +430,13 @@ int copy_ul_filter_rule_to_ipa(struct ipa_install_fltr_rule_req_msg_v01
 	     ipa_qmi_ctx->q6_ul_filter_rule[i].filter_hdl =
 		     UL_FILTER_RULE_HANDLE_START + i;
 	     rule_hdl[i] = ipa_qmi_ctx->q6_ul_filter_rule[i].filter_hdl;
+		pr_info("ipa-live: QMI_RULE i=%d raw_ip=%d raw_action=%d rt_valid=%u rt=%u mux_valid=%u mux=%u\n",
+			i, rule_req->filter_spec_list[i].ip_type,
+			rule_req->filter_spec_list[i].filter_action,
+			rule_req->filter_spec_list[i].is_routing_table_index_valid,
+			rule_req->filter_spec_list[i].route_table_index,
+			rule_req->filter_spec_list[i].is_mux_id_valid,
+			rule_req->filter_spec_list[i].mux_id);
 		switch (rule_req->filter_spec_list[i].ip_type) {
 		case QMI_IPA_IP_TYPE_V4_V01:
 			ipa_qmi_ctx->q6_ul_filter_rule[i].ip = IPA_IP_v4;
