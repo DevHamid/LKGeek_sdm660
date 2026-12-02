@@ -335,6 +335,21 @@ int wlfw_ind_register_send_sync_msg(struct icnss_priv *priv)
 	       (unsigned int)resp->fw_status_valid,
 	       resp->fw_status_valid ? resp->fw_status : 0ULL);
 
+	/* Registration also reports readiness if the indication was missed. */
+	if (resp->fw_status_valid &&
+	    (resp->fw_status & QMI_WLFW_FW_READY_V01) &&
+	    test_bit(ICNSS_WLFW_CONNECTED, &priv->state) &&
+	    !test_bit(ICNSS_FW_DOWN, &priv->state) &&
+	    !test_bit(ICNSS_DEL_SERVER, &priv->state) &&
+	    !test_bit(ICNSS_FW_READY, &priv->state)) {
+		ret = icnss_driver_event_post(ICNSS_DRIVER_EVENT_FW_READY_IND,
+					     0, NULL);
+		pr_info("[ICNSS-FWREADY-v1] status_ready post=%d state=0x%lx\n",
+			ret, priv->state);
+		if (ret)
+			goto out;
+	}
+
 	if (resp->fw_status_valid &&
 	   (resp->fw_status & QMI_WLFW_ALREADY_REGISTERED_V01)) {
 		ret = -EALREADY;
@@ -1308,6 +1323,7 @@ int icnss_clear_server(struct icnss_priv *priv)
 
 	icnss_pr_info("QMI Service Disconnected: 0x%lx\n", priv->state);
 	clear_bit(ICNSS_WLFW_CONNECTED, &priv->state);
+	clear_bit(ICNSS_FW_READY, &priv->state);
 
 	icnss_unregister_fw_service(priv);
 
@@ -1366,6 +1382,7 @@ static void wlfw_del_server(struct qmi_handle *qmi,
 	if (priv) {
 		set_bit(ICNSS_DEL_SERVER, &priv->state);
 		set_bit(ICNSS_FW_DOWN, &priv->state);
+		clear_bit(ICNSS_FW_READY, &priv->state);
 		icnss_ignore_fw_timeout(true);
 	}
 

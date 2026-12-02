@@ -1072,6 +1072,15 @@ static int icnss_driver_event_server_arrive(void *data)
 
 	pr_err("[ICNSS-TRACE-v1] stage=ARRIVE phase=enter state=0x%lx\n",
 	       penv->state);
+	/* A repeated lookup must not erase readiness or reconnect the socket. */
+	if (test_bit(ICNSS_DEL_SERVER, &penv->state) ||
+	    test_bit(ICNSS_WLFW_CONNECTED, &penv->state)) {
+		pr_info("[ICNSS-FWREADY-v1] ignore duplicate/stale arrive state=0x%lx\n",
+			penv->state);
+		kfree(data);
+		return 0;
+	}
+
 	set_bit(ICNSS_WLFW_EXISTS, &penv->state);
 	clear_bit(ICNSS_FW_DOWN, &penv->state);
 	clear_bit(ICNSS_FW_READY, &penv->state);
@@ -1329,6 +1338,14 @@ static int icnss_driver_event_fw_ready_ind(void *data)
 
 	pr_err("[ICNSS-TRACE-v1] stage=FW_READY phase=event_enter state=0x%lx probe_present=%u\n",
 	       penv->state, (unsigned int)!!(penv->ops && penv->ops->probe));
+	/* A queued status response must not resurrect a deleted/crashed FW. */
+	if (!test_bit(ICNSS_WLFW_CONNECTED, &penv->state) ||
+	    test_bit(ICNSS_FW_DOWN, &penv->state) ||
+	    test_bit(ICNSS_DEL_SERVER, &penv->state))
+		return -ENOTCONN;
+	if (test_bit(ICNSS_FW_READY, &penv->state))
+		return 0;
+
 	set_bit(ICNSS_FW_READY, &penv->state);
 	clear_bit(ICNSS_MODE_ON, &penv->state);
 
@@ -1373,6 +1390,17 @@ static int icnss_driver_event_register_driver(void *data)
 	}
 
 	if (!test_bit(ICNSS_FW_READY, &penv->state)) {
+		/* Re-query after userspace bring-up or a lost FW_READY indication.
+		 * The asynchronous event runs after this registration completes.
+		 */
+		if (test_bit(ICNSS_WLFW_CONNECTED, &penv->state) &&
+		    !test_bit(ICNSS_DEL_SERVER, &penv->state)) {
+			ret = wlfw_ind_register_send_sync_msg(penv);
+			pr_info("[ICNSS-FWREADY-v1] register status_query=%d state=0x%lx\n",
+				ret, penv->state);
+			/* Keep the driver registered while awaiting readiness. */
+			ret = 0;
+		}
 		icnss_pr_dbg("FW is not ready yet, state: 0x%lx\n",
 			     penv->state);
 		goto out;
