@@ -566,9 +566,14 @@ int qmi_filter_request_send(struct ipa_install_fltr_rule_req_msg_v01 *req)
 		return rc;
 	}
 
-	return ipa_check_qmi_response(rc,
-		QMI_IPA_INSTALL_FILTER_RULE_REQ_V01, resp.resp.result,
-		resp.resp.error, "ipa_install_filter");
+	/* Unlike the shared legacy checker, an IPACM filter rejection must
+	 * not be reported as success just because SSR is inactive. */
+	pr_err("wayne_dl_filter_ack: rules=%u transport=%d result=%d error=%d handles_valid=%u handles_len=%u\n",
+		req->filter_spec_list_len, rc, resp.resp.result, resp.resp.error,
+		resp.filter_handle_list_valid, resp.filter_handle_list_len);
+	if (resp.resp.result != IPA_QMI_RESULT_SUCCESS_V01)
+		return -EREMOTEIO;
+	return 0;
 }
 
 
