@@ -12,6 +12,9 @@
 #include "ipa_i.h"
 #include "ipa_trace.h"
 
+static bool wan_rx_trace;
+module_param(wan_rx_trace, bool, 0600);
+
 #define IPA_WAN_AGGR_PKT_CNT 5
 #define IPA_LAST_DESC_CNT 0xFFFF
 #define POLLING_INACTIVITY_RX 40
@@ -2913,6 +2916,13 @@ void ipa_lan_rx_cb(void *priv, enum ipa_dp_evt_type evt, unsigned long data)
 	src_pipe = status->endp_src_idx;
 	metadata = status->metadata;
 	ucp = status->ucp;
+	if (wan_rx_trace && src_pipe ==
+	    ipa2_get_ep_mapping(IPA_CLIENT_APPS_LAN_WAN_PROD))
+		pr_info_ratelimited("ipa-qmap: LAN src=%u dst=%u exc=%u len=%u meta=%#x rt=%u match=%u head=%*ph\n",
+			src_pipe, status->endp_dest_idx, status->exception,
+			status->pkt_len, metadata, status->route_tbl_idx,
+			status->route_match, min_t(unsigned int, 12,
+			 rx_skb->len - sizeof(*status)), status + 1);
 	ep = &ipa_ctx->ep[src_pipe];
 	if (unlikely(src_pipe >= ipa_ctx->ipa_num_pipes ||
 		!ep->valid ||

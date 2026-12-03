@@ -632,6 +632,58 @@ static int ipa_send_wan_msg(unsigned long usr_param, uint8_t msg_type,
 }
 
 
+/* Isolated debug branch: modify one existing AP producer field at a time. */
+static int wan_ul_meta_offset = -1;
+static int wan_ul_hdr_little_endian = -1;
+
+static int ipa_wan_qmap_debug_set(const char *val, const struct kernel_param *kp)
+{
+	struct ipa_ep_context *ep;
+	int value, idx, ret;
+	bool offset = kp->arg == &wan_ul_meta_offset;
+
+	ret = kstrtoint(val, 0, &value);
+	if (ret || value < 0 || value > (offset ? 3 : 1))
+		return -EINVAL;
+	if (!ipa_ctx)
+		return -ENODEV;
+	idx = ipa2_get_ep_mapping(IPA_CLIENT_APPS_LAN_WAN_PROD);
+	if (idx < 0 || idx >= ipa_ctx->ipa_num_pipes)
+		return -ENODEV;
+	ep = &ipa_ctx->ep[idx];
+	if (!ep->valid)
+		return -ENODEV;
+	mutex_lock(&ipa_ctx->lock);
+	if (offset) {
+		struct ipa_ep_cfg_hdr hdr = ep->cfg.hdr;
+
+		hdr.hdr_ofst_metadata = value;
+		ret = ipa2_cfg_ep_hdr(idx, &hdr);
+	} else {
+		struct ipa_ep_cfg_hdr_ext hdr = ep->cfg.hdr_ext;
+
+		hdr.hdr_little_endian = value;
+		ret = ipa2_cfg_ep_hdr_ext(idx, &hdr);
+	}
+	if (!ret)
+		*(int *)kp->arg = value;
+	mutex_unlock(&ipa_ctx->lock);
+	pr_info("ipa-qmap: set %s=%d pipe=%d rc=%d\n",
+		offset ? "ul_meta_offset" : "ul_hdr_little_endian", value, idx, ret);
+	return ret;
+}
+
+static const struct kernel_param_ops ipa_wan_qmap_debug_ops = {
+	.set = ipa_wan_qmap_debug_set,
+	.get = param_get_int,
+};
+module_param_cb(wan_ul_meta_offset, &ipa_wan_qmap_debug_ops,
+	&wan_ul_meta_offset, 0600);
+module_param_cb(wan_ul_hdr_little_endian, &ipa_wan_qmap_debug_ops,
+	&wan_ul_hdr_little_endian, 0600);
+
+#include "ipa_qmap_debug.inc"
+
 static long ipa_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	int retval = 0;
@@ -653,6 +705,9 @@ static long ipa_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
 
 	switch (cmd) {
+	case IPA_IOC_DUMP:
+		ipa_wan_dump_state();
+		break;
 	case IPA_IOC_ALLOC_NAT_MEM:
 		if (copy_from_user(&nat_mem, (const void __user *)arg,
 					sizeof(struct ipa_ioc_nat_alloc_mem))) {
