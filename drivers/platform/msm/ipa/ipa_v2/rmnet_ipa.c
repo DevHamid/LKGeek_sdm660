@@ -78,6 +78,8 @@ static int wwan_add_ul_flt_rule_to_ipa(void);
 static int wwan_del_ul_flt_rule_to_ipa(void);
 static void ipa_wwan_msg_free_cb(void*, u32, u32);
 static void ipa_rmnet_rx_cb(void *priv);
+static void apps_ipa_packet_receive_notify(void *priv,
+		enum ipa_dp_evt_type evt, unsigned long data);
 static int ipa_rmnet_poll(struct napi_struct *napi, int budget);
 
 static void wake_tx_queue(struct work_struct *work);
@@ -1177,8 +1179,14 @@ static void apps_ipa_tx_complete_notify(void *priv,
 		return;
 	}
 
+	if (evt == IPA_RECEIVE) {
+		apps_ipa_packet_receive_notify(priv, evt, data);
+		return;
+	}
+
 	if (evt != IPA_WRITE_DONE) {
-		IPAWANERR("unsupported evt on Tx callback, Drop the packet\n");
+		IPAWANERR("unsupported evt %d on Tx callback, Drop the packet\n",
+			evt);
 		dev_kfree_skb_any(skb);
 		dev->stats.tx_dropped++;
 		return;
