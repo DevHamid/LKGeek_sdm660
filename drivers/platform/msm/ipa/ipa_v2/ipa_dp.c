@@ -8,6 +8,7 @@
 #include <linux/device.h>
 #include <linux/dmapool.h>
 #include <linux/list.h>
+#include <linux/moduleparam.h>
 #include <linux/netdevice.h>
 #include "ipa_i.h"
 #include "ipa_trace.h"
