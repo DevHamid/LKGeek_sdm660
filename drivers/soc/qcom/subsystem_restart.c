@@ -66,7 +66,22 @@ static unsigned long timeout_vals[NUM_SSR_COMMS] = {
 };
 
 #ifdef CONFIG_PANIC_ON_SSR_NOTIF_TIMEOUT
-#define SSR_NOTIF_TIMEOUT_WARN(fmt...) panic(fmt)
+/* SSR notifier/sysmon timeout handling.
+ *
+ * The stock Qualcomm handler calls panic() when a subsystem-restart
+ * notification callback (or a sysmon round-trip) does not complete within
+ * CONFIG_SSR_SUBSYS_NOTIF_TIMEOUT. On Wayne the modem regularly hits a DIAG
+ * starvation ERR_FATAL during bring-up; the resulting SSR notification chain
+ * can outlive the timeout while IPA/WLAN tear down, and the stock panic()
+ * turns a recoverable modem restart into a full kernel panic ->
+ * watchdog bite -> reboot-loop, taking the whole device down with it.
+ *
+ * Downgrade the timeout to a non-fatal warning so the device logs the stall
+ * and lets the subsystem-restart framework continue recovery instead of
+ * panicking. The underlying callback stall is still reported (and must be
+ * root-caused), but it no longer hard-hangs the SoC.
+ */
+#define SSR_NOTIF_TIMEOUT_WARN(fmt...) pr_err("SSR NOTIF TIMEOUT (non-fatal): " fmt)
 #else /* CONFIG_PANIC_ON_SSR_NOTIF_TIMEOUT */
 #define SSR_NOTIF_TIMEOUT_WARN(fmt...) WARN(1, fmt)
 #endif /* CONFIG_PANIC_ON_SSR_NOTIF_TIMEOUT */
