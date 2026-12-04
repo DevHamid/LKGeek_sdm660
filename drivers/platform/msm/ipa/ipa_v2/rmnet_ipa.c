@@ -87,6 +87,26 @@ static void tethering_stats_poll_queue(struct work_struct *work);
 static DECLARE_DELAYED_WORK(ipa_tether_stats_poll_wakequeue_work,
 			    tethering_stats_poll_queue);
 
+/*
+ * Deferred Q6 post-shutdown pipe cleanup.
+ *
+ * ipa_q6_post_shutdown_cleanup() resets every Q6 pipe through the IPA uC
+ * (ipa_uc_reset_pipe), and each reset sends a SYNCHRONOUS uC command that
+ * waits up to 10*HZ for completion under uc_lock. On a modem ERR_FATAL the
+ * uC is dead or stalled, so those waits can exceed the SSR notifier
+ * watchdog (CONFIG_SSR_SUBSYS_NOTIF_TIMEOUT, 20s on this defconfig). The
+ * cleanup used to run inline in ssr_notifier_cb(), which executes inside
+ * the subsystem-restart SRCU notifier chain -- so a stalled uC hung the
+ * chain and tripped "Kernel panic - not syncing: Subsys notifier chain for
+ * modem taking too long", biting the watchdog and reboot-looping the device.
+ *
+ * Run the cleanup from a workqueue instead so the notifier returns
+ * NOTIFY_DONE immediately and the SSR chain advances to recovery.
+ */
+static void ipa_q6_post_shutdown_cleanup_work(struct work_struct *work);
+static DECLARE_WORK(ipa_q6_post_shutdown_work,
+		    ipa_q6_post_shutdown_cleanup_work);
+
 enum wwan_device_status {
 	WWAN_DEVICE_INACTIVE = 0,
 	WWAN_DEVICE_ACTIVE   = 1
@@ -2381,6 +2401,19 @@ static void rmnet_ipa_send_ssr_notification(bool ssr_done)
 	}
 }
 
+static void ipa_q6_post_shutdown_cleanup_work(struct work_struct *work)
+{
+	/*
+	 * May run after the modem/uC is gone. ipa_q6_post_shutdown_cleanup()
+	 * already guards on uc_loaded and ipa_assert()s on individual reset
+	 * failures, but running here (off the SSR notifier chain) means any
+	 * time it spends waiting on the dead uC can no longer trip the SSR
+	 * notifier watchdog and panic the kernel.
+	 */
+	ipa_q6_post_shutdown_cleanup();
+	pr_info("IPA Q6 post-shutdown cleanup complete (deferred)\n");
+}
+
 static int ssr_notifier_cb(struct notifier_block *this,
 			   unsigned long code,
 			   void *data)
@@ -2404,8 +2437,21 @@ static int ssr_notifier_cb(struct notifier_block *this,
 		}
 		if (code == SUBSYS_AFTER_SHUTDOWN) {
 			pr_info("IPA received MPSS AFTER_SHUTDOWN\n");
-			if (atomic_read(&is_ssr))
-				ipa_q6_post_shutdown_cleanup();
+			if (atomic_read(&is_ssr)) {
+				/*
+				 * Do NOT run ipa_q6_post_shutdown_cleanup()
+				 * inline here. This callback executes inside
+				 * the SSR notifier SRCU chain under the
+				 * CONFIG_SSR_SUBSYS_NOTIF_TIMEOUT watchdog;
+				 * the synchronous per-pipe uC resets (each
+				 * waiting up to 10*HZ on a dead/stalled uC)
+				 * can exceed the timeout and panic the
+				 * kernel ("Subsys notifier chain for modem
+				 * taking too long") -> watchdog bite ->
+				 * reboot-loop. Defer the reset to a worker.
+				 */
+				schedule_work(&ipa_q6_post_shutdown_work);
+			}
 			pr_info("IPA AFTER_SHUTDOWN handling is complete\n");
 			return NOTIFY_DONE;
 		}
