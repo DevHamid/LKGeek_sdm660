@@ -1073,6 +1073,23 @@ void ipa_qmi_service_exit(void)
 
 	atomic_set(&workqueues_stopped, 1);
 
+	/* Stop QMI client workqueues BEFORE releasing the client handle.
+	 * The clnt_req workqueue runs ipa_q6_clnt_svc_arrive(), which
+	 * dereferences ipa_q6_clnt (e.g. qmi_txn_init() ->
+	 * mutex_lock(&qmi->txn_lock)).  Freeing the handle first left a
+	 * window where a queued/in-flight svc_arrive work item used the
+	 * freed vmalloc page and panicked the AP (Oops: 96000007 at
+	 * mutex_lock, Workqueue: clnt_req ipa_q6_clnt_svc_arrive),
+	 * reboot-looping the device.  Cancel and drain the workqueue while
+	 * the handle is still valid, then release it.
+	 */
+	if (ipa_clnt_req_workqueue) {
+		cancel_delayed_work_sync(&work_svc_arrive);
+		cancel_delayed_work_sync(&work_svc_exit);
+		destroy_workqueue(ipa_clnt_req_workqueue);
+		ipa_clnt_req_workqueue = NULL;
+	}
+
 	/* qmi-service */
 	if (ipa_svc_handle != NULL) {
 		qmi_handle_release(ipa_svc_handle);
@@ -1082,16 +1099,11 @@ void ipa_qmi_service_exit(void)
 
 	/* qmi-client */
 
-
 	/* Release client handle */
 	if (ipa_q6_clnt != NULL) {
 		qmi_handle_release(ipa_q6_clnt);
 		vfree(ipa_q6_clnt);
 		ipa_q6_clnt = NULL;
-		if (ipa_clnt_req_workqueue) {
-			destroy_workqueue(ipa_clnt_req_workqueue);
-			ipa_clnt_req_workqueue = NULL;
-		}
 	}
 
 	/* clean the QMI msg cache */
