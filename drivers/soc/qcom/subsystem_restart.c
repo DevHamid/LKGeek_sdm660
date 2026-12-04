@@ -65,26 +65,21 @@ static unsigned long timeout_vals[NUM_SSR_COMMS] = {
 	[HLOS_TO_SUBSYS_SYSMON_SHUTDOWN] = SYSMON_COMM_TIMEOUT,
 };
 
-#ifdef CONFIG_PANIC_ON_SSR_NOTIF_TIMEOUT
-/* SSR notifier/sysmon timeout handling.
+/*
+ * CONFIG_PANIC_ON_SSR_NOTIF_TIMEOUT makes the stock SSR_NOTIF_TIMEOUT_WARN
+ * panic() (see the handler below). On Wayne that turns a recoverable modem
+ * DIAG-starvation restart into a full kernel panic -> watchdog bite ->
+ * reboot-loop (captured repeatedly in pstore: "Subsys notifier chain for modem
+ * taking too long"). Force the NON-fatal WARN(1, ...) form unconditionally so
+ * the subsystem-restart framework can continue modem recovery instead of
+ * panicking the whole SoC. The stall is still logged loudly (with a trace) for
+ * root-causing; it just no longer hard-hangs the device.
  *
- * The stock Qualcomm handler calls panic() when a subsystem-restart
- * notification callback (or a sysmon round-trip) does not complete within
- * CONFIG_SSR_SUBSYS_NOTIF_TIMEOUT. On Wayne the modem regularly hits a DIAG
- * starvation ERR_FATAL during bring-up; the resulting SSR notification chain
- * can outlive the timeout while IPA/WLAN tear down, and the stock panic()
- * turns a recoverable modem restart into a full kernel panic ->
- * watchdog bite -> reboot-loop, taking the whole device down with it.
- *
- * Downgrade the timeout to a non-fatal warning so the device logs the stall
- * and lets the subsystem-restart framework continue recovery instead of
- * panicking. The underlying callback stall is still reported (and must be
- * root-caused), but it no longer hard-hangs the SoC.
+ * We use WARN(1, fmt) -- the exact form the #else branch already compiles --
+ * rather than nesting a variadic pr_err()/printk() inside this variadic macro,
+ * which clang rejects ("expected ')'" at the call sites).
  */
-#define SSR_NOTIF_TIMEOUT_WARN(fmt...) pr_err("SSR NOTIF TIMEOUT (non-fatal): " fmt)
-#else /* CONFIG_PANIC_ON_SSR_NOTIF_TIMEOUT */
 #define SSR_NOTIF_TIMEOUT_WARN(fmt...) WARN(1, fmt)
-#endif /* CONFIG_PANIC_ON_SSR_NOTIF_TIMEOUT */
 
 #else /* CONFIG_SETUP_SSR_NOTIF_TIMEOUTS */
 #define setup_timeout(dest_ss, source_ss, sysmon_comm)
