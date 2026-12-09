@@ -4765,11 +4765,10 @@ static void lru_gen_balance_scan(struct lruvec *lruvec, struct scan_control *sc,
 	int size_bias;
 	int type;
 
-	if (swappiness <= 1)
+	/* Preserve the vendor type-selection precedence from the v7 path. */
+	if (!swappiness || swappiness == 1)
 		nr[LRU_GEN_ANON] = 0;
-
-	/* this tree's re-swappiness layer: hard type preferences win */
-	if (sc->clean_below_min || sc->clean_below_low)
+	else if (sc->clean_below_min || sc->clean_below_low)
 		nr[LRU_GEN_FILE] = 0;
 	else if (sc->anon_below_min)
 		nr[LRU_GEN_ANON] = 0;
@@ -4976,9 +4975,6 @@ static long evict_folio_lists(unsigned long nr_to_scan[], struct lruvec *lruvec,
 		scanned = evict_pages(batch, lruvec, sc, type, swappiness,
 				      swappedp);
 
-		if (swapped && !scanned)
-			*swappedp = true;
-
 		if (drained && !scanned)
 			*drained = true;
 
@@ -5092,6 +5088,9 @@ static void lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc
 		bool can_evict = false;
 		DEFINE_MAX_SEQ(lruvec);
 		DEFINE_MIN_SEQ(lruvec);
+		unsigned long max_seq_before[ANON_AND_FILE] = {
+			max_seq[LRU_GEN_ANON], max_seq[LRU_GEN_FILE],
+		};
 
 		if (should_run_aging(lruvec, max_seq, min_seq, !!swappiness, sc) ||
 		    do_drained_age) {
@@ -5134,8 +5133,14 @@ static void lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc
 
 		if (!evict_folio_lists(nr, lruvec, sc, swappiness, MIN_LRU_BATCH,
 				       &swapped, &drained)) {
-			/* retry once: aging may have unlocked eviction */
-			if (retried)
+			bool progressed =
+				max_seq_before[LRU_GEN_ANON] !=
+					READ_ONCE(lruvec->lrugen.max_seq[LRU_GEN_ANON]) ||
+				max_seq_before[LRU_GEN_FILE] !=
+					READ_ONCE(lruvec->lrugen.max_seq[LRU_GEN_FILE]);
+
+			/* Retry once only when aging advanced a type. */
+			if (retried || !progressed)
 				break;
 			retried = true;
 		}
