@@ -71,12 +71,19 @@ matter when the kernel is used as a daily phone rather than a benchmark image.
 | Compatibility | NTSYNC and Droidspaces-oriented kernel prerequisites | NTSYNC enabled; full Wine/container support is unverified |
 | Diagnostics | pstore and console-ramoops support | Enabled; warm-reboot persistence still needs confirmation |
 
+## 🧭 Branch note
+
+This document covers the **`mglru-v9-refresh`** line. It is the `adios-wayne`
+feature set with the MGLRU v9 swappiness series layered on top, plus three
+audit fixes to that v9 layer. Everything below that is not MGLRU-specific is
+shared with `adios-wayne`; the BORE and ADIOS entries were re-verified against
+this branch's own source rather than carried over.
+
 ## 🔍 Audit Snapshot
 
-- Branch: `adios-wayne`
-- Build source commit: `59de36f9f045d31e698e8cd25f1ec3c851fde74e`
-- Build config: `arch/arm64/configs/vendor/wayne-oss-perf_defconfig`
-- Verified CI: [Kernel_Action run 44772822339](https://github.com/DevHamid/Kernel_Action/actions/runs/44772822339)
+- Branch: `mglru-v9-refresh`
+- Source commit: `cffa15fea2d7d8424c8c11398ec4a4251ff9f524`
+- Verified CI: [Kernel_Action run 48209921601](https://github.com/DevHamid/Kernel_Action/actions/runs/48209921601)
 - CI result: kernel, boot image, and AnyKernel3 artifacts built successfully
 
 The status below separates source presence, resolved build configuration, and
@@ -102,8 +109,8 @@ device or reboot test was not available during this audit.
 | NTSYNC | `drivers/misc/ntsync.c` with 4.19 compatibility shims. | Implemented and enabled with `CONFIG_NTSYNC=y`; Wine/Proton runtime compatibility is untested. |
 | Droidspaces | Namespace, cgroup, overlay, and networking prerequisites are staged. | Partial. `CONFIG_CGROUP_PIDS` and `CONFIG_CHECKPOINT_RESTORE` are off in the resolved image, so complete Droidspaces or Docker support is not proven. |
 | LMK PSI | PSI code and memory-stall hooks exist. | Not enabled: `CONFIG_PSI` is off in the resolved Wayne image. Simple LMK is separate and enabled. |
-| BORE | Scheduler code and Kconfig are present. | Implemented and enabled with `CONFIG_SCHED_BORE=y`; source history identifies BORE 3.1.8. |
-| ADIOS | `block/adios.c` reports `ADIOS_VERSION "3.3.0"`. | Implemented, enabled, and selected as the default MQ I/O scheduler. Earlier freeze and flush-completion fixes are in the branch. |
+| BORE | `include/linux/sched/bore.h` reports `SCHED_BORE_VERSION "7.0.0"`; `kernel/sched/bore.c` states "Port of BORE 7.0.0 onto the 4.19 CFS scheduler". | Implemented and enabled with `CONFIG_SCHED_BORE=y`. This branch carries BORE 7.0.0; older `adios-wayne` notes citing 3.1.8 are superseded. |
+| ADIOS | `block/adios.c` reports `ADIOS_VERSION "3.3.0"`. The operative default-selection symbol is `CONFIG_ADIOS_DEFAULT=y`; `CONFIG_MQ_IOSCHED_DEFAULT_ADIOS=y` also appears in the defconfig but the resolved config confirms `ADIOS_DEFAULT` as the selector. | Implemented, enabled, and selected as the default MQ I/O scheduler. Earlier freeze and flush-completion fixes are in the branch. |
 | Cambyses | `SCHED_FEAT_LB_STRICT_BUDGET` is implemented in CFS. | Partial: only the LB_STRICT_BUDGET behavior from Cambyses v0.6.0 is present, not a complete upstream import. |
 
 ### Additional features found outside the original checklist
@@ -138,9 +145,16 @@ The source defconfig is not sufficient to describe the final kernel. Kernel_Acti
 - `CONFIG_CGROUP_PIDS` and `CONFIG_CHECKPOINT_RESTORE` are disabled, so Droidspaces support is not a complete Docker claim.
 - Kconfig emits warnings for KernelSU choice values and duplicate or invalid defconfig assignments. The build completed, but these warnings should be cleaned up before treating the configuration as final.
 
-## 📝 Changelog for adios-wayne
+## 📝 Changelog for mglru-v9-refresh
 
-### 2026-11-20
+### 2026-12-09
+
+- Ported the MGLRU v9 swappiness series (donor `20261114200803.23129-1-baohua@kernel.org`) plus upstream fixup `2c328657` onto the `adios-wayne` feature set.
+- Applied three audit fixes to the v9 layer: start scans at the oldest populated generation, propagate anon swap feedback through `evict_pages()`, and restore the vendor working-set precedence with a bounded retry.
+- Verified cloud build [48209921601](https://github.com/DevHamid/Kernel_Action/actions/runs/48209921601). Device test after one boot cycle reported the earlier v9 glitch absent; longer testing is still needed before calling the root cause fixed.
+- Re-verified BORE (7.0.0) and ADIOS (3.3.0, selected via `CONFIG_ADIOS_DEFAULT`) against this branch's own source and corrected the stale 3.1.8 note carried over from `adios-wayne`.
+
+### 2026-11-20 (carried from adios-wayne)
 
 - Updated the NoMount kernel integration to the exact v2.3.1 upstream source; the cloud build confirms `CONFIG_NOMOUNT=y` and `CONFIG_KEYS=y`.
 - Selected BBRv3 as the Wayne TCP default; the resolved config confirms `CONFIG_DEFAULT_TCP_CONG="bbr"`, with CUBIC retained as an available alternative.
