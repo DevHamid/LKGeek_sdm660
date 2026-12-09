@@ -165,7 +165,8 @@ struct scan_control {
 #define prefetch_prev_lru_page(_page, _base, _field) do { } while (0)
 #endif
 
-int sysctl_workingset_protection __read_mostly = 0;
+int sysctl_workingset_protection __read_mostly = \
+	IS_ENABLED(CONFIG_WORKINGSET_PROTECTION);
 u8 sysctl_anon_min_ratio __read_mostly = CONFIG_ANON_MIN_RATIO;
 u8 sysctl_clean_low_ratio __read_mostly = CONFIG_CLEAN_LOW_RATIO;
 u8 sysctl_clean_min_ratio __read_mostly = CONFIG_CLEAN_MIN_RATIO;

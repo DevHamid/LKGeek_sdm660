@@ -127,6 +127,26 @@ config SPARSEMEM_VMEMMAP
 	 pfn_to_page and page_to_pfn operations.  This is the most
 	 efficient option when sufficient kernel resources are available.
 	 
+config WORKINGSET_PROTECTION
+	bool "Enable working set protection (le9uo) by default"
+	depends on SYSCTL
+	default y
+	help
+	  This option sets the default value for the vm.workingset_protection
+	  sysctl knob to 1, enabling le9uo working set protection at boot.
+
+	  le9uo preserves a portion of the page cache under memory pressure so
+	  file-backed data stays resident, keeping file access responsive and
+	  letting the OOM killer engage promptly near out-of-memory instead of
+	  thrashing. The hard/soft protection amounts are set by
+	  vm.anon_min_ratio, vm.clean_min_ratio and vm.clean_low_ratio.
+
+	  This only sets the boot-time default; the feature can still be turned
+	  off at runtime with:
+	    echo 0 > /proc/sys/vm/workingset_protection
+
+	  If unsure, say Y.
+
 config ANON_MIN_RATIO
 	int "Default value for vm.anon_min_ratio"
 	depends on SYSCTL
