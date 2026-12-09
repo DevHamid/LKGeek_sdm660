@@ -513,6 +513,13 @@
 		reg = <0x10ac000 0x4>,
 		      <0x1fd3000 0x4>;
 		reg-names = "pshold-base", "tcsr-boot-misc-detect";
+		/* Force warm reset (PMIC warm, DRAM stays powered) on every reboot so
+		 * pstore/ramoops (console-ramoops, dmesg-ramoops) survives a warm
+		 * restart. A plain OpenWrt `reboot` otherwise takes the HARD_RESET
+		 * path in msm_restart_prepare(), power-cycling DRAM and wiping the
+		 * crash console before it can be read on the next boot.
+		 */
+		qcom,force-warm-reboot;
 	};
 
 	spmi_bus: qcom,spmi@800f000 {
