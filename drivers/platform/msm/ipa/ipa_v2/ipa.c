@@ -24,6 +24,7 @@
 #include <linux/netdevice.h>
 #include <linux/delay.h>
 #include <linux/time.h>
+#include <linux/reboot.h>
 #include <linux/hashtable.h>
 #include <linux/jhash.h>
 #include <linux/ipa.h>
@@ -2109,6 +2110,34 @@ int ipa_q6_pre_shutdown_cleanup(void)
 	ipa_ctx->q6_proxy_clk_vote_valid = true;
 	return 0;
 }
+
+
+/*
+ * Warm reset preserves enough of the IPA/Q6 boundary for stale Q6 pipe and
+ * aggregation state to survive into the next AP kernel.  The normal cleanup
+ * below is otherwise reached only from the modem SSR notifier.
+ */
+static int ipa_reboot_notifier_call(struct notifier_block *nb,
+					unsigned long action, void *data)
+{
+	if (action != SYS_RESTART && action != SYS_HALT &&
+		action != SYS_POWER_OFF)
+		return NOTIFY_DONE;
+
+	if (!ipa_ctx)
+		return NOTIFY_DONE;
+
+	IPAERR("system reboot: cleaning Q6 IPA state before warm reset\n");
+	if (ipa_q6_pre_shutdown_cleanup())
+		IPAERR("system reboot: Q6 IPA cleanup failed\n");
+
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block ipa_reboot_notifier = {
+	.notifier_call = ipa_reboot_notifier_call,
+	.priority = 200,
+};
 
 /**
  * ipa_q6_post_shutdown_cleanup() - A cleanup for the Q6 pipes
@@ -4365,6 +4394,8 @@ static int ipa_init(const struct ipa_plat_drv_res *resource_p,
 	ipa_register_panic_hdlr();
 
 	pr_info("IPA driver initialization was successful.\n");
+	if (register_reboot_notifier(&ipa_reboot_notifier))
+		IPAERR("failed to register IPA reboot notifier\n");
 
 	return 0;
 
