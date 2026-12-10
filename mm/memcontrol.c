@@ -4674,6 +4674,13 @@ static void mem_cgroup_css_offline(struct cgroup_subsys_state *css)
 	page_counter_set_low(&memcg->memory, 0);
 
 	memcg_offline_kmem(memcg);
+	/*
+	 * wayne: release per-CPU cached charges and their css references
+	 * when this cgroup goes offline. drain_all_stock() can skip via
+	 * mutex_trylock() and remote work is asynchronous, so this is a
+	 * best-effort reduction of stale stock, not a synchronous drain.
+	 */
+	drain_all_stock(memcg);
 	wb_memcg_offline(memcg);
 
 	mem_cgroup_id_put(memcg);
