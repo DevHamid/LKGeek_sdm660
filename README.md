@@ -195,6 +195,77 @@ The source defconfig is not sufficient to describe the final kernel. Kernel_Acti
 - Added Baseband Guard with the legacy 4.19 SELinux integration path.
 - Added BBRv3, LZ4 1.10.0, and device-specific performance/control changes.
 
+## 🔁 Reboot Stability: MEMCG per-CPU stock drain
+
+**Status: candidate fix, verified by A/B, pending a 10+ reboot soak.**
+
+Wayne had a long-standing bug: a **normal Android reboot** (Power → Restart) hung
+on the Xiaomi logo and needed a forced shutdown plus a recovery reboot. Cold boot
+was always fine. The failure was intermittent, which made it expensive to bisect.
+
+### How it was isolated
+
+Single-variable A/B builds from the shipped base `e12cbb5a2538`, one change each:
+
+| Build | Config | Normal reboot result |
+|---|---|---|
+| `debug/reboot-memcg-off-e12` | `CONFIG_MEMCG=n` | **OK** (run [48437450535](https://github.com/DevHamid/Kernel_Action/actions/runs/48437450535)) |
+| `debug/reboot-memcg-swap-off-e12` | `CONFIG_MEMCG=y`, `CONFIG_MEMCG_SWAP=n` | **hangs** (run [48455018753](https://github.com/DevHamid/Kernel_Action/actions/runs/48455018753)) |
+| `debug/reboot-memcg-stock-offline-e12` | `CONFIG_MEMCG=y` + stock-drain patch | **OK, 3/3** (run [48465182331](https://github.com/DevHamid/Kernel_Action/actions/runs/48465182331)) |
+
+Because disabling MEMCG entirely fixes the hang but disabling only swap accounting
+does not, the fault lies in the **MEMCG page-accounting path**, not swap accounting.
+`CONFIG_CGROUP_WRITEBACK` could not be A/B-tested cleanly because the defconfig has
+no explicit line for it.
+
+### The change
+
+`mem_cgroup_css_offline()` in `mm/memcontrol.c` released kmem and writeback state
+when a memory cgroup was removed, but never drained the **per-CPU charge stock**.
+A dying cgroup could therefore stay represented in that stock, holding cached page
+charges and `css` references. The patch calls `drain_all_stock(memcg)` during
+offline, before writeback teardown and the id put:
+
+```c
+memcg_offline_kmem(memcg);
+/* release per-CPU cached charges and their css references */
+drain_all_stock(memcg);
+wb_memcg_offline(memcg);
+```
+
+### Honesty about the evidence
+
+- The fix is **best-effort**, not a guaranteed drain: remote-CPU drains are
+  asynchronous and `drain_all_stock()` uses `mutex_trylock()`, so it can skip if a
+  drain is already running.
+- It adds **no use-after-free**: `drain_all_stock()` takes `css_tryget()` before it
+  schedules remote work.
+- A focused source audit rated this the **top candidate at medium-low confidence**.
+  No shutdown trace or pstore capture pins the exact stall point, so this is a
+  well-motivated candidate consistent with the A/B evidence, **not a proven root
+  cause**. Alternative suspects remain the MGLRU per-memcg reclaim path in
+  `mm/vmscan.c` and task-exit mm-list teardown.
+- `CONFIG_MEMCG_KMEM` stays **off**: enabling it caused an early-boot logo hang on
+  this tree (commit `62c8bd285919`).
+- The already-merged upstream fixes for `drain_all_stock` UAF, `event_control`,
+  reclaim soft-lockup and page-counter protection are present in this tree; their
+  presence does not rule out a different defect.
+
+A green CI build proves only that the config compiled. **Repeated normal reboot on
+the device is the acceptance criterion.**
+
+### Planned MEMCG upstream backport work
+
+Rather than replacing `mm/memcontrol.c` wholesale with upstream master — which is
+written against a much newer reclaim/shrinker/slab stack and would not build or run
+correctly on this 4.19 + custom-MGLRU tree — the plan is a **targeted backport**:
+
+1. Enumerate real upstream MEMCG fixes since 4.19 (hangs, use-after-free,
+   accounting errors).
+2. Filter for those relevant to this tree's MGLRU integration.
+3. Apply each as a small, independently testable patch, one per CI run.
+4. Document exactly what changed and why.
+
 ## 🧪 Remaining Validation and Cleanup
 
 1. Capture a warm-reboot pstore result from the current image and inspect `console-ramoops-0`.
