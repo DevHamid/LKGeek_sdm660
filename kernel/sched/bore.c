@@ -20,7 +20,7 @@ unsigned int __read_mostly sched_burst_penalty_offset   = 24;
 unsigned int __read_mostly sched_burst_penalty_scale    = 1536;
 unsigned int __read_mostly sched_burst_cache_lifetime   = 75000000;
 
-unsigned int __read_mostly sched_credit_cap_us = 16000;
+unsigned int __read_mostly sched_credit_cap_us = 8000;
 
 static int __maybe_unused maxval_prio = 39;
 
