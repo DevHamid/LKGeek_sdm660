@@ -2135,6 +2135,8 @@ static int ipa_wwan_probe(struct platform_device *pdev)
 			ipa_rmnet_poll, NAPI_WEIGHT);
 	}
 
+	/* Expose the owning driver so userspace can pair the QMI net port. */
+	SET_NETDEV_DEV(dev, &pdev->dev);
 	ret = register_netdev(dev);
 	if (ret) {
 		IPAWANERR("unable to register ipa_netdev %d rc=%d\n",
