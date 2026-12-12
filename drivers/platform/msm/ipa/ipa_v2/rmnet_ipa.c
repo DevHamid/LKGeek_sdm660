@@ -1000,7 +1000,6 @@ static int ipa_wwan_open(struct net_device *dev)
 static int __ipa_wwan_close(struct net_device *dev)
 {
 	struct wwan_private *wwan_ptr = netdev_priv(dev);
-	int rc = 0;
 
 	if (wwan_ptr->device_status == WWAN_DEVICE_ACTIVE) {
 		wwan_ptr->device_status = WWAN_DEVICE_INACTIVE;
@@ -1010,13 +1009,12 @@ static int __ipa_wwan_close(struct net_device *dev)
 		reinit_completion(&wwan_ptr->resource_granted_completion);
 		if (ipa_rmnet_res.ipa_napi_enable)
 			napi_disable(&(wwan_ptr->napi));
-		rc = ipa2_deregister_intf(dev->name);
-		if (rc) {
-			IPAWANERR("[%s]: ipa2_deregister_intf failed %d\n",
-			       dev->name, rc);
-			return rc;
-		}
-		return rc;
+		/*
+		 * IPA logical interfaces are keyed by mux channel names
+		 * (e.g. rmnet_data0), not this parent netdev (rmnet_ipa0).
+		 * Keep them until ipa_wwan_remove() cleans up the channel list.
+		 */
+		return 0;
 	} else {
 		return -EBADF;
 	}
