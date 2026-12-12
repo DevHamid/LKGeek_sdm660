@@ -2272,7 +2272,7 @@ static int qpnp_pon_probe(struct platform_device *pdev)
 	struct qpnp_pon *pon;
 	unsigned long flags;
 	u32 base, delay;
-	bool sys_reset, modem_reset;
+	bool sys_reset, modem_reset, enable_usb_charger_pon;
 	int rc;
 
 	pon = devm_kzalloc(dev, sizeof(*pon), GFP_KERNEL);
@@ -2294,6 +2294,13 @@ static int qpnp_pon_probe(struct platform_device *pdev)
 	pon->base = base;
 
 	sys_reset = of_property_read_bool(dev->of_node, "qcom,system-reset");
+	enable_usb_charger_pon = of_property_read_bool(dev->of_node,
+					"qcom,enable-usb-charger-pon");
+	if (enable_usb_charger_pon && !sys_reset) {
+		dev_err(dev, "USB charger PON trigger requires "
+			"qcom,system-reset\n");
+		return -EINVAL;
+	}
 	if (sys_reset && sys_reset_dev) {
 		dev_err(dev, "qcom,system-reset property must only be specified for one PMIC PON device in the system\n");
 		return -EINVAL;
@@ -2392,8 +2399,18 @@ static int qpnp_pon_probe(struct platform_device *pdev)
 		return rc;
 	}
 
-	if (sys_reset)
+	if (sys_reset) {
 		sys_reset_dev = pon;
+		if (enable_usb_charger_pon) {
+			rc = qpnp_pon_trigger_config(PON_USB_CHG, true);
+			if (rc)
+				dev_err(dev, "Failed to enable USB charger PON, "
+					"rc=%d\n", rc);
+			else
+				dev_info(dev, "Enabled USB charger insertion as "
+					 "a power-on source\n");
+		}
+	}
 	if (modem_reset)
 		modem_reset_dev = pon;
 
