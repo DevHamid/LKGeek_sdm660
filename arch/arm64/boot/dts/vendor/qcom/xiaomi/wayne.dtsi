@@ -3,6 +3,11 @@
 #include "longcheer/common/longcheer-sdm660.dtsi"
 #include "longcheer/wayne/wayne-common-base.dtsi"
 
+&pm660_pon {
+	/* Let USB insertion power the PMIC/AP on after a graceful shutdown. */
+	qcom,enable-usb-charger-pon;
+};
+
 /* sdm660.dtsi wayne specific diff */
 &firmware {
 	android {
