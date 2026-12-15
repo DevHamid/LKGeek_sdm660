@@ -235,6 +235,27 @@ static DECLARE_DELAYED_WORK(work_svc_exit, ipa_q6_clnt_svc_exit);
 /* Test client port for IPC Router */
 static struct qmi_handle *ipa_q6_clnt;
 
+/*
+ * ipa_q6_clnt is freed from two contexts: this file's exit path and the
+ * service-arrive worker below. Detaching it with xchg() makes the free
+ * single-owner. A reader that already holds the pointer is covered by the
+ * workqueue drain in ipa_qmi_service_exit().
+ */
+static struct qmi_handle *ipa_q6_clnt_detach(void)
+{
+	return (struct qmi_handle *)(unsigned long)
+		atomic_xchg((atomic64_t *)(void *)&ipa_q6_clnt, 0);
+}
+
+/* Free @clnt only if it is still the installed handle. */
+static void ipa_q6_clnt_release(struct qmi_handle *clnt)
+{
+	if (!clnt)
+		return;
+	if (ipa_q6_clnt_detach() == clnt)
+		vfree(clnt);
+}
+
 static int ipa_check_qmi_response(int rc,
 				  int req_id,
 				  enum ipa_qmi_result_type_v01 result,
@@ -778,15 +799,29 @@ static void ipa_q6_clnt_quota_reached_ind_cb(struct qmi_handle *handle,
 static void ipa_q6_clnt_svc_arrive(struct work_struct *work)
 {
 	int rc;
+	struct qmi_handle *clnt = ipa_q6_clnt;
 	struct ipa_master_driver_init_complt_ind_msg_v01 ind;
 
-	rc = kernel_connect(ipa_q6_clnt->sock,
+	/*
+	 * The modem SSR path (ipa_qmi_stop_workqueues) may have run while this
+	 * work was already queued. Sending a Q6 QMI request into a stopped
+	 * teardown is what used to reach qmi_txn_cancel() on freed memory.
+	 */
+	if (!clnt || atomic_read(&workqueues_stopped))
+		return;
+
+	rc = kernel_connect(clnt->sock,
 		(struct sockaddr *) &ipa_qmi_ctx->server_sq,
 		sizeof(ipa_qmi_ctx->server_sq),
 		0);
 
 	if (rc < 0) {
 		IPAWANERR("Couldnt connect Server\n");
+		return;
+	}
+
+	if (ipa_q6_clnt != clnt || atomic_read(&workqueues_stopped)) {
+		IPAWANERR("Q6 service arrived during teardown, skipping init\n");
 		return;
 	}
 
@@ -797,8 +832,11 @@ static void ipa_q6_clnt_svc_arrive(struct work_struct *work)
 	if ((rc == -ENETRESET) || (rc == -ENODEV)) {
 		IPAWANERR("qmi_init_modem_send_sync_msg failed due to SSR!\n");
 		/* Cleanup will take place when ipa_wwan_remove is called */
-		vfree(ipa_q6_clnt);
-		ipa_q6_clnt = NULL;
+		ipa_q6_clnt_release(clnt);
+		return;
+	}
+	if (atomic_read(&workqueues_stopped)) {
+		IPAWANERR("teardown started during Q6 handshake, dropping result\n");
 		return;
 	}
 	if (rc != 0) {
@@ -1064,16 +1102,30 @@ void ipa_qmi_service_exit(void)
 	/* qmi-client */
 
 
-	/* Release client handle */
+	/*
+	 * Release the client handle first: qmi_handle_release() completes any
+	 * transaction the service-arrive worker is blocked on, so the drain
+	 * below cannot wait out the full QMI_SEND_REQ_TIMEOUT_MS.
+	 */
 	if (ipa_q6_clnt != NULL) {
 		qmi_handle_release(ipa_q6_clnt);
-		vfree(ipa_q6_clnt);
-		ipa_q6_clnt = NULL;
-		if (ipa_clnt_req_workqueue) {
-			destroy_workqueue(ipa_clnt_req_workqueue);
-			ipa_clnt_req_workqueue = NULL;
-		}
 	}
+
+	/*
+	 * Drain the worker before the handle is freed. It runs the Q6 init
+	 * handshake and used to touch ipa_q6_clnt (and the QMI handle inside
+	 * it) with no lifetime guarantee against this teardown, which is how
+	 * an SSR notification could reach qmi_txn_cancel() on freed memory.
+	 */
+	if (ipa_clnt_req_workqueue) {
+		cancel_delayed_work_sync(&work_svc_arrive);
+		cancel_delayed_work_sync(&work_svc_exit);
+		destroy_workqueue(ipa_clnt_req_workqueue);
+		ipa_clnt_req_workqueue = NULL;
+	}
+
+	/* Free client handle: the worker and this path race, so only one frees. */
+	ipa_q6_clnt_release(ipa_q6_clnt_detach());
 
 	/* clean the QMI msg cache */
 	mutex_lock(&ipa_qmi_lock);
