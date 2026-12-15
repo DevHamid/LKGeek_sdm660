@@ -2066,18 +2066,37 @@ static int ipa_q6_set_ex_path_dis_agg(void)
  *                    in IPA HW before modem shutdown. This is performed in
  *                    case of SSR.
  *
+ * @fatal: an unrecoverable failure must BUG(), as the SSR path requires.
+ *         The system-reboot caller passes false: there the cleanup is best
+ *         effort, because BUG()ing would abort the reset it is meant to
+ *         prepare and leave the device hung instead of rebooting.
+ *
  * Return codes:
  * 0: success
+ * negative: one of the cleanup steps failed and @fatal was false.
  * This is a mandatory procedure, in case one of the steps fails, the
  * AP needs to restart.
  */
-int ipa_q6_pre_shutdown_cleanup(void)
+#define IPA_Q6_CLEANUP_FAIL(fatal, fmt) \
+	do { \
+		IPAERR(fmt); \
+		if (fatal) \
+			ipa_assert(); \
+		else \
+			ret = -EIO; \
+	} while (0)
+
+int ipa_q6_pre_shutdown_cleanup(bool fatal)
 {
-	/* If uC has notified the APPS upon a ZIP engine error,
-	 * APPS need to assert (This is a non recoverable error).
+	int ret = 0;
+
+	/*
+	 * If uC has notified the APPS upon a ZIP engine error, APPS need to
+	 * assert on the SSR path (non recoverable). The reboot path records
+	 * the failure and keeps going: the reset is already under way.
 	 */
 	if (ipa_ctx->uc_ctx.uc_zip_error)
-		ipa_assert();
+		IPA_Q6_CLEANUP_FAIL(fatal, "IPA uC ZIP engine error\n");
 
 	IPA_ACTIVE_CLIENTS_INC_SPECIAL("Q6");
 
@@ -2089,23 +2108,23 @@ int ipa_q6_pre_shutdown_cleanup(void)
 	 * wait for pipe to be empty before issuing a BAM pipe reset.
 	 */
 
-	if (ipa_q6_monitor_holb_mitigation(false)) {
-		IPAERR("Failed to disable HOLB monitroing on Q6 pipes\n");
-		ipa_assert();
-	}
+	if (ipa_q6_monitor_holb_mitigation(false))
+		IPA_Q6_CLEANUP_FAIL(fatal,
+			"Failed to disable HOLB monitroing on Q6 pipes\n");
 
-	if (ipa_q6_avoid_holb(false)) {
-		IPAERR("Failed to set HOLB on Q6 pipes\n");
-		ipa_assert();
-	}
-	if (ipa_q6_clean_q6_tables()) {
-		IPAERR("Failed to clean Q6 tables\n");
-		ipa_assert();
-	}
-	if (ipa_q6_set_ex_path_dis_agg()) {
-		IPAERR("Failed to disable aggregation on Q6 pipes\n");
-		ipa_assert();
-	}
+	if (ipa_q6_avoid_holb(false))
+		IPA_Q6_CLEANUP_FAIL(fatal,
+			"Failed to set HOLB on Q6 pipes\n");
+
+	if (ipa_q6_clean_q6_tables())
+		IPA_Q6_CLEANUP_FAIL(fatal, "Failed to clean Q6 tables\n");
+
+	if (ipa_q6_set_ex_path_dis_agg())
+		IPA_Q6_CLEANUP_FAIL(fatal,
+			"Failed to disable aggregation on Q6 pipes\n");
+
+	if (ret)
+		return ret;
 
 	ipa_ctx->q6_proxy_clk_vote_valid = true;
 	return 0;
@@ -2128,8 +2147,12 @@ static int ipa_reboot_notifier_call(struct notifier_block *nb,
 		return NOTIFY_DONE;
 
 	IPAERR("system reboot: cleaning Q6 IPA state before warm reset\n");
-	if (ipa_q6_pre_shutdown_cleanup())
-		IPAERR("system reboot: Q6 IPA cleanup failed\n");
+	/*
+	 * Non-fatal: at reboot the modem/uC may already be unresponsive, and a
+	 * BUG() here would abort the reset instead of letting it proceed.
+	 */
+	if (ipa_q6_pre_shutdown_cleanup(false))
+		IPAERR("system reboot: Q6 IPA cleanup failed, continuing reset\n");
 
 	return NOTIFY_DONE;
 }

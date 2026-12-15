@@ -2373,7 +2373,7 @@ static int ssr_notifier_cb(struct notifier_block *this,
 			/* send SSR before-shutdown notification to IPACM */
 			rmnet_ipa_send_ssr_notification(false);
 			atomic_set(&is_ssr, 1);
-			ipa_q6_pre_shutdown_cleanup();
+			ipa_q6_pre_shutdown_cleanup(true);
 			if (ipa_netdevs[0])
 				netif_stop_queue(ipa_netdevs[0]);
 			ipa_qmi_stop_workqueues();
