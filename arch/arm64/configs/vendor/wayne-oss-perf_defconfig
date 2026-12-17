@@ -919,3 +919,6 @@ CONFIG_LEDS_TRIGGERS=y
 CONFIG_LEDS_TRIGGER_TIMER=y
 CONFIG_LEDS_TRIGGER_ONESHOT=y
 CONFIG_LEDS_TRIGGER_HEARTBEAT=y
+
+# wayne: modem boot control (userspace trigger via /sys/class/modem-boot)
+CONFIG_QCOM_MODEM_BOOT=m
