@@ -14,6 +14,8 @@
 
 #define IPA_WAN_AGGR_PKT_CNT 5
 #define IPA_LAST_DESC_CNT 0xFFFF
+/* Do not let a dead IPA uC wedge the reboot notifier forever. */
+#define IPA_IMM_CMD_TIMEOUT_MS 1000
 #define POLLING_INACTIVITY_RX 40
 #define POLLING_INACTIVITY_TX 40
 #define POLLING_MIN_SLEEP_TX 400
@@ -668,7 +670,12 @@ int ipa_send_cmd(u16 num_desc, struct ipa_desc *descr)
 			result = -EFAULT;
 			goto bail;
 		}
-		wait_for_completion(&descr->xfer_done);
+		if (!wait_for_completion_timeout(&descr->xfer_done,
+				msecs_to_jiffies(IPA_IMM_CMD_TIMEOUT_MS))) {
+			IPAERR("timeout waiting for immediate command ACK\n");
+			result = -ETIMEDOUT;
+			goto bail;
+		}
 	} else {
 		desc = &descr[num_desc - 1];
 		init_completion(&desc->xfer_done);
@@ -683,7 +690,12 @@ int ipa_send_cmd(u16 num_desc, struct ipa_desc *descr)
 			result = -EFAULT;
 			goto bail;
 		}
-		wait_for_completion(&desc->xfer_done);
+		if (!wait_for_completion_timeout(&desc->xfer_done,
+				msecs_to_jiffies(IPA_IMM_CMD_TIMEOUT_MS))) {
+			IPAERR("timeout waiting for immediate command ACK\n");
+			result = -ETIMEDOUT;
+			goto bail;
+		}
 	}
 
 bail:
