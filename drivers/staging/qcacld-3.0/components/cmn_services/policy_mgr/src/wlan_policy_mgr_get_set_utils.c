@@ -3751,6 +3751,8 @@ bool policy_mgr_allow_sap_go_concurrency(struct wlan_objmgr_psoc *psoc,
 
 	if (mode != PM_SAP_MODE && mode != PM_P2P_GO_MODE)
 		return true;
+	pr_info("qcacld-probe: allow_sap_go mode=%d channel=%u vdev=%u\n",
+		mode, channel, vdev_id);
 	if (policy_mgr_dual_beacon_on_single_mac_mcc_capable(psoc))
 		return true;
 	dbs = policy_mgr_is_hw_dbs_capable(psoc);
@@ -3779,6 +3781,7 @@ bool policy_mgr_allow_sap_go_concurrency(struct wlan_objmgr_psoc *psoc,
 		}
 	}
 
+	pr_info("qcacld-probe: allow_sap_go -> ALLOW (DBS=%d)\n", dbs);
 	/* Don't block the second interface */
 	return true;
 }
@@ -3811,6 +3814,16 @@ bool policy_mgr_dual_beacon_on_single_mac_scc_capable(
 		policy_mgr_debug("Invalid WMI handle");
 		return false;
 	}
+
+	pr_info("qcacld-probe: scc_capable: svc_158_enabled=%d svc_159_enabled=%d\n",
+		wmi_service_enabled(wmi_handle,
+			wmi_service_dual_beacon_on_single_mac_scc_support),
+		wmi_service_enabled(wmi_handle,
+			wmi_service_dual_beacon_on_single_mac_mcc_support));
+	pr_info("qcacld-probe: dbs_fw_supports=%d dbs_hwlist_has=%d dbs_ini_enabled=%d\n",
+		policy_mgr_find_if_fw_supports_dbs(psoc),
+		policy_mgr_find_if_hwlist_has_dbs(psoc),
+		policy_mgr_is_dbs_enable(psoc));
 
 	if (wmi_service_enabled(
 			wmi_handle,
