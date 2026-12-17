@@ -3,6 +3,33 @@
 This is the human-readable progress log. The technical details live in
 `README.md` and the audit bundle. Newest first.
 
+## 2026-12-17 — One setting was never actually tested
+
+**Where we are.** The hang (restart -> stuck on the Xiaomi logo) is still there.
+pstore still cannot capture it: the recovery we use runs its own kernel
+(OrangeFox/Miku) which has no pstore/ramoops driver, and every way out of the logo
+hang is a hard power cut that wipes the crash memory.
+
+**What we found today.** We compared the exact kernel settings (`.config`) of the
+one build that booted clean (memory accounting off) with the one that hung
+(memory accounting on). Only five settings differ — and one of them, **cgroup
+writeback**, is forced on whenever memory accounting is on and has no switch in
+the settings file. So the earlier "memory accounting" test really changed two
+things at once, and writeback was never tested on its own.
+
+**New build.** `debug/reboot-memcg-nowb-e12` (run 49968147467): full memory
+accounting on, cgroup writeback off — one difference only.
+
+**What it tells us.**
+- Boots clean over repeated restarts -> the bug is in **cgroup writeback**
+  teardown and we fix that (smaller, safer target).
+- Still hangs -> writeback is innocent; what remains is the core
+  memory-accounting code, and we keep narrowing there.
+
+**How to test.** Flash the zip in recovery (it only replaces the boot image; your
+data is untouched), use the phone normally, then do normal restarts
+(Power -> Restart). Report boot or hang.
+
 ## 2026-12-10 — Reboot hang: candidate fix found and verified
 
 **What was wrong.** For a long time, restarting the phone normally (Power →

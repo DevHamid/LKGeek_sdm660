@@ -215,8 +215,32 @@ Single-variable A/B builds from the shipped base `e12cbb5a2538`, one change each
 
 Because disabling MEMCG entirely fixes the hang but disabling only swap accounting
 does not, the fault lies in the **MEMCG page-accounting path**, not swap accounting.
-`CONFIG_CGROUP_WRITEBACK` could not be A/B-tested cleanly because the defconfig has
-no explicit line for it.
+
+**Correction (2026-12-17): the MEMCG=n rung is not a pure MEMCG A/B.**
+Diffing the resolved `.config` of the two runs (48437450535 vs 48455018753) shows
+the MEMCG=n build also switched these symbols off:
+
+| Symbol | MEMCG=n | MEMCG=y (shipped) |
+|---|---|---|
+| `MEMCG` | n | y |
+| `MEMCG_SWAP` | - | y |
+| `CGROUP_WRITEBACK` | n (forced by `depends on MEMCG`) | y |
+| `PAGE_COUNTER` | n | y |
+| `SLUB_MEMCG_SYSFS_ON` | - | n (off in both) |
+
+`CONFIG_CGROUP_WRITEBACK` is a hidden `bool` (`init/Kconfig`, `depends on MEMCG &&
+BLK_CGROUP`, `default y`), so every MEMCG=y build has had cgroup writeback on; no
+earlier rung (including the planned `debug/reboot-memcg-wb-off-e12`, which was
+never built with a config change) ever turned it off.
+
+Next isolation rung (`debug/reboot-memcg-nowb-e12`, run 49968147467): `MEMCG=y`,
+`MEMCG_SWAP=y`, `LRU_GEN=y`, **`CGROUP_WRITEBACK=n`** — nothing else changed.
+Achieved by giving `CGROUP_WRITEBACK` a prompt in `init/Kconfig` and setting
+`# CONFIG_CGROUP_WRITEBACK is not set` in `wayne-oss-perf_defconfig`.
+If it boots clean, the fault sits in the cgroup-writeback teardown
+(`wb_memcg_offline()` / cgwb path) rather than charge accounting; if it still
+hangs, writeback is exonerated and the remaining diff surface is memcg core +
+`page_counter`.
 
 ### The change
 
