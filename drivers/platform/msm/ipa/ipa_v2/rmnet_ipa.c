@@ -2135,6 +2135,24 @@ static int ipa_wwan_probe(struct platform_device *pdev)
 			ipa_rmnet_poll, NAPI_WEIGHT);
 	}
 
+	/*
+	 * Parent the WWAN netdev to this platform device so it gets a sysfs
+	 * device->driver link. Without this the netdev is a bare virtual device
+	 * (/sys/class/net/rmnet_ipa0 has no "device"/"driver" link), so
+	 * ModemManager's pre-probing driver filter (mm-plugin.c
+	 * apply_pre_probing_filters) calls mm_device_get_drivers(), gets NULL,
+	 * and drops the port with "filtered as couldn't retrieve drivers" --
+	 * before the qcom-soc plugin's tag-based allowlist ever runs. The
+	 * qcom-soc plugin needs a driver-bound net port to pair with the QRTR
+	 * control port, else "Failed to find a net port in the QMI modem".
+	 *
+	 * NOTE: this kernel config builds the IPA v2 driver (ipa_v2/rmnet_ipa.c,
+	 * ipa_wwan_probe) -- confirmed on the target board by dmesg "rmnet_ipa
+	 * started initialization" and kallsyms ipa_wwan_probe -- so THIS is the
+	 * effective registration site; the v3 copy (ipa_v3/rmnet_ipa.c
+	 * ipa3_wwan_probe, f67216859) is NOT compiled here.
+	 */
+	SET_NETDEV_DEV(dev, &pdev->dev);
 	ret = register_netdev(dev);
 	if (ret) {
 		IPAWANERR("unable to register ipa_netdev %d rc=%d\n",
