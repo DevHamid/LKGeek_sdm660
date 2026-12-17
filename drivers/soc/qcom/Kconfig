@@ -991,6 +991,7 @@ config QPNP_HAPTIC
 	  module provides haptic feedback for user actions such as a long press
 	  on the touch screen.  It uses the Android timed-output framework.
 
+source "drivers/soc/qcom/wcnss/Kconfig"
 
 config QCOM_MODEM_BOOT
 	tristate "QCOM modem boot control (wayne / sdm660)"
@@ -1000,4 +1001,3 @@ config QCOM_MODEM_BOOT
 	  so userspace cold-boots the modem through PIL after rmtfs is
 	  answering. Does not boot at load: rmtfs must serve the modem's
 	  remote-FS requests first or the modem watchdogs itself.
-source "drivers/soc/qcom/wcnss/Kconfig"
