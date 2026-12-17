@@ -953,9 +953,15 @@ config DEBUG_BLK_CGROUP
 	files in a cgroup which can be useful for debugging.
 
 config CGROUP_WRITEBACK
-	bool
+	bool "Cgroup writeback support"
 	depends on MEMCG && BLK_CGROUP
 	default y
+	help
+	  The cgroup writeback support. This should be set to y unless you want
+	  to test/avoid per-cgroup dirty page throttling.
+	  wayne: prompt added so it can be turned off independently of MEMCG
+	  (Kconfig used to force it on whenever MEMCG && BLK_CGROUP, which made
+	  the MEMCG=n bisect rung remove memcg + writeback together).
 
 menuconfig CGROUP_SCHED
 	bool "CPU controller"

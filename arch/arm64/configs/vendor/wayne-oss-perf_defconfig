@@ -949,6 +949,9 @@ CONFIG_CGROUP_NET_PRIO=y
 # CONFIG_MEMCG_KMEM paths use the 5.x shrinker_rwsem, which mm/vmscan.c now
 # declares and uses consistently (see commit fixing shrinker_rwsem).
 CONFIG_MEMCG_SWAP=y
+# wayne bisect rung: MEMCG stays on, cgroup writeback off (only way to isolate it;
+# Kconfig forces CGROUP_WRITEBACK=y under MEMCG unless it has its own prompt).
+# CONFIG_CGROUP_WRITEBACK is not set
 CONFIG_CFS_BANDWIDTH=y
 CONFIG_DEVTMPFS=y
 CONFIG_TMPFS_XATTR=y
