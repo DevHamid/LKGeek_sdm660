@@ -28,7 +28,13 @@ static inline int qpnp_flash_led_prepare(struct led_trigger *trig, int options,
 }
 #endif
 
-#ifdef CONFIG_BACKLIGHT_QCOM_SPMI_WLED
+/* CONFIG_BACKLIGHT_QCOM_SPMI_WLED may be built as a module, in which case
+ * kbuild defines only CONFIG_BACKLIGHT_QCOM_SPMI_WLED_MODULE and not the bare
+ * CONFIG_ symbol. Testing the bare symbol alone made this header fall through
+ * to the -EINVAL stub below, which then clashed with the real definition in
+ * drivers/video/backlight/qcom-spmi-wled.c ("redefinition of
+ * wled_flash_led_prepare"). Accept either spelling. */
+#if defined CONFIG_BACKLIGHT_QCOM_SPMI_WLED || defined CONFIG_BACKLIGHT_QCOM_SPMI_WLED_MODULE
 int wled_flash_led_prepare(struct led_trigger *trig, int options,
 					int *max_current);
 #else
