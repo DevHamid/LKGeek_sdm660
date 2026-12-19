@@ -28,7 +28,10 @@ static inline int qpnp_flash_led_prepare(struct led_trigger *trig, int options,
 }
 #endif
 
-#ifdef CONFIG_BACKLIGHT_QCOM_SPMI_WLED
+/* The WLED backlight can be =m, where kbuild defines only the _MODULE
+ * spelling; accepting either keeps this header from declaring the -EINVAL
+ * stub next to the real definition (redefinition of wled_flash_led_prepare). */
+#if defined CONFIG_BACKLIGHT_QCOM_SPMI_WLED || defined CONFIG_BACKLIGHT_QCOM_SPMI_WLED_MODULE
 int wled_flash_led_prepare(struct led_trigger *trig, int options,
 					int *max_current);
 #else
