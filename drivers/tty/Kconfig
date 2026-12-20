@@ -10,12 +10,14 @@ config TTY
 if TTY
 
 config VT
-	bool "Virtual terminal"
-	# wayne: upstream gates this on EXPERT and kconfig then evaluates the
-	# defconfig line against the values applied SO FAR, so CONFIG_VT=y is
-	# silently dropped even when CONFIG_EXPERT=y precedes it in the same
-	# defconfig (three builds shipped with VT off that way). An unconditional
-	# prompt makes the defconfig value stick.
+	# wayne: upstream is `bool "Virtual terminal" if EXPERT`, and kconfig
+	# evaluates a config line against the symbol values applied SO FAR, so
+	# CONFIG_VT=y is silently dropped (no warning) when EXPERT is applied later
+	# or when the prompt is gated at all. Even `scripts/config -e VT` on the
+	# generated out/.config was recomputed away by syncconfig at build time.
+	# With no prompt the symbol takes its default unconditionally, which is the
+	# only form that survived. Verified by /proc/config.gz on the device.
+	bool
 	depends on !UML
 	select INPUT
 	default y
