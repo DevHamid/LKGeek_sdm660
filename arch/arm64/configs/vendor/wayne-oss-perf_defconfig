@@ -498,6 +498,9 @@ CONFIG_INPUT_FINGERPRINT=y
 CONFIG_FPC_FINGERPRINT=y
 CONFIG_GOODIX_FINGERPRINT=y
 # CONFIG_SERIO is not set
+# EXPERT makes the VT symbol visible (bool "Virtual terminal" if EXPERT);
+# without it the assignment below is silently ignored by Kconfig.
+CONFIG_EXPERT=y
 CONFIG_VT=y
 CONFIG_VT_CONSOLE=y
 CONFIG_FRAMEBUFFER_CONSOLE=y
