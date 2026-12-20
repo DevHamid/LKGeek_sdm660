@@ -10,7 +10,12 @@ config TTY
 if TTY
 
 config VT
-	bool "Virtual terminal" if EXPERT
+	bool "Virtual terminal"
+	# wayne: upstream gates this on EXPERT and kconfig then evaluates the
+	# defconfig line against the values applied SO FAR, so CONFIG_VT=y is
+	# silently dropped even when CONFIG_EXPERT=y precedes it in the same
+	# defconfig (three builds shipped with VT off that way). An unconditional
+	# prompt makes the defconfig value stick.
 	depends on !UML
 	select INPUT
 	default y
